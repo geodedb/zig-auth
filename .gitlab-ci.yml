@@ -108,7 +108,7 @@ zig-format:
 build:
   stage: build
   # digest of bookworm-slim as of 2026-06-12 — bump deliberately
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -117,7 +117,7 @@ build:
 # Unit tests
 test:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -128,7 +128,7 @@ test:
 # Integration tests
 test-integration:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -143,7 +143,7 @@ test-integration:
 # component).
 fips-deps:
   stage: build
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   # Pin to x86: fips-deps hands a compiled OpenSSL to test-fips as an
   # artifact, so both jobs must run on the same CPU architecture.
   tags: [company, linux, x86]
@@ -170,7 +170,7 @@ fips-deps:
 test-fips:
   stage: test
   tags: [company, linux, x86]
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -187,7 +187,7 @@ test-fips:
 # Release optimization tests
 test-release-safe:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -198,7 +198,7 @@ test-release-safe:
 # ReleaseFast tests
 test-release-fast:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -208,7 +208,7 @@ test-release-fast:
 
 test-integration-release-safe:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -218,7 +218,7 @@ test-integration-release-safe:
 
 test-integration-release-fast:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -229,7 +229,7 @@ test-integration-release-fast:
 # ReleaseSmall tests
 test-release-small:
   stage: test
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -246,7 +246,7 @@ test-release-small:
 #   other : fuzzer found a crash - fail the job
 fuzz:
   stage: fuzz
-  image: debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   before_script:
     - *install-zig
   script:
@@ -298,7 +298,7 @@ hook-env-regression:
 
 test-source-package:
   stage: test
-  image: debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+  image: debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
   tags: [company, linux, x86]
   before_script:
     - *install-zig
