@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-21
+
+### Changed
+
+- Align otel v0.1.32 for Geode (SONNY-6477).
+
 ## [0.1.15] - 2026-09-15
 
 ### Changed
