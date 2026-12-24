@@ -938,6 +938,21 @@ test "expiry boundary: expires_in_seconds=0 is immediately expired (inclusive >=
     try std.testing.expect((try manager.validateKey(ks)) == null);
 }
 
+test "createKey accepts every lifetime" {
+    const allocator = std.testing.allocator;
+    var mgr = ApiKeyManager.init(allocator, .{});
+    defer mgr.deinit();
+
+    const longest = try mgr.createKey(1, "k", &.{"read"}, std.math.maxInt(i64));
+    defer allocator.free(longest);
+    const valid = (try mgr.validateKey(longest)) orelse return error.TestUnexpectedResult;
+    mgr.freeValidatedKey(valid);
+
+    const expired = try mgr.createKey(1, "k", &.{"read"}, std.math.minInt(i64));
+    defer allocator.free(expired);
+    try std.testing.expect(try mgr.validateKey(expired) == null);
+}
+
 test "createKey accepts empty name and empty scopes" {
     const allocator = std.testing.allocator;
     var manager = ApiKeyManager.init(allocator, .{});

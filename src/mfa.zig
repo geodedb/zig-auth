@@ -802,3 +802,14 @@ test "deterministic generateSecret matches seam HKDF-SHA256" {
     _ = expect_prk_out;
     try std.testing.expectEqualSlices(u8, &okm, secret);
 }
+
+test "an empty secret is refused" {
+    const allocator = std.testing.allocator;
+    const now: u64 = 1_700_000_000_000;
+    // What everybody can compute without knowing any secret.
+    const guess = generateCodeFromRaw("", now, .{});
+    for ([_][]const u8{ "", "=", "========" }) |secret| {
+        try std.testing.expectError(error.InvalidBase32, verifyCode(allocator, secret, now, guess, .{}));
+        try std.testing.expectError(error.InvalidBase32, generateCode(allocator, secret, now, .{}));
+    }
+}
