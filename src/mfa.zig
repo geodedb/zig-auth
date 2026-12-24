@@ -276,6 +276,8 @@ fn decodeSecret(allocator: Allocator, secret_base32: []const u8) (Allocator.Erro
     var data_len = secret_base32.len;
     while (data_len > 0 and secret_base32[data_len - 1] == '=') data_len -= 1;
     const decoded_len = try base32DecodedLen(data_len);
+    // Everybody can compute the codes of an empty secret.
+    if (decoded_len == 0) return error.InvalidBase32;
     var out: DecodedSecret = .{ .len = decoded_len };
     if (decoded_len <= DecodedSecret.max_stack) {
         try base32DecodeInto(out.stack[0..decoded_len], secret_base32[0..data_len]);

@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `mfa.generateCode` and the `mfa.verifyCode*` functions refuse an empty secret with
+  `error.InvalidBase32` (SONNY-8472).
+- `ApiKeyManager.createKey` accepts every `expires_in_seconds`; a sum outside the 64-bit range is
+  set to its limit (SONNY-8472).
+
 ## [0.1.25] - 2026-12-21
 
 ### Changed

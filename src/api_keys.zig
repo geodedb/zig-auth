@@ -198,7 +198,7 @@ pub const ApiKeyManager = struct {
         hashSecret(self.config, &secret, &secret_hash);
 
         const now = nowSeconds();
-        const expires_at: ?i64 = if (expires_in_seconds) |exp| now + exp else null;
+        const expires_at: ?i64 = if (expires_in_seconds) |exp| now +| exp else null;
 
         // Format key string BEFORE inserting into map.
         // This ensures that if formatting fails (OOM), we haven't stored
