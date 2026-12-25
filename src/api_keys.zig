@@ -204,7 +204,10 @@ pub const ApiKeyManager = struct {
         // This ensures that if formatting fails (OOM), we haven't stored
         // dangling references into the map that errdefers would free.
         const key_string = try formatApiKey(self.allocator, self.config.key_prefix, &id, &secret);
-        errdefer self.allocator.free(key_string);
+        errdefer {
+            crypto.secureZero(u8, key_string);
+            self.allocator.free(key_string);
+        }
 
         const name_dup = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(name_dup);
@@ -1030,4 +1033,23 @@ test "hashSecret peppered equals seam HMAC-SHA256 (stable across backends)" {
     var expect: [32]u8 = undefined;
     _ = try @import("crypto_backend").Mac.hmac(.sha256, &pepper, &secret, &expect);
     try std.testing.expectEqualSlices(u8, &expect, &got);
+}
+
+test "createKey wipes the key string when it fails" {
+    // Every freed key string starts with the prefix unless it was wiped
+    const config: Config = .{ .key_prefix = "wipecheck", .max_keys = 0 };
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var check: @import("wipe_check.zig").WipeCheckAllocator = .{ .child = std.testing.allocator, .secret = "wipecheck." };
+        var failing = std.testing.FailingAllocator.init(check.allocator(), .{ .fail_index = fail_index });
+        var manager = ApiKeyManager.init(failing.allocator(), config);
+        defer manager.deinit();
+        const result = manager.createKey(1, "name", &.{ "read", "write" }, null);
+        try std.testing.expect(!check.found);
+        if (!failing.has_induced_failure) {
+            try std.testing.expectError(error.KeyLimitReached, result);
+            break;
+        }
+        try std.testing.expectError(error.OutOfMemory, result);
+    }
 }

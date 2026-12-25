@@ -205,7 +205,10 @@ pub fn base32Decode(allocator: Allocator, encoded: []const u8) (Allocator.Error 
 
     const out_len = try base32DecodedLen(data.len);
     const out = try allocator.alloc(u8, out_len);
-    errdefer allocator.free(out);
+    errdefer {
+        crypto.secureZero(u8, out);
+        allocator.free(out);
+    }
     try base32DecodeInto(out, data);
     return out;
 }
@@ -288,6 +291,7 @@ fn decodeSecret(allocator: Allocator, secret_base32: []const u8) (Allocator.Erro
     const decoded_len = try base32DecodedLen(data_len);
     if (decoded_len < min_secret_len) return error.InvalidBase32;
     var out: DecodedSecret = .{ .len = decoded_len };
+    errdefer crypto.secureZero(u8, &out.stack);
     if (decoded_len <= DecodedSecret.max_stack) {
         try base32DecodeInto(out.stack[0..decoded_len], secret_base32[0..data_len]);
     } else {
@@ -313,7 +317,10 @@ fn decodeSecret(allocator: Allocator, secret_base32: []const u8) (Allocator.Erro
 /// Otherwise generates a cryptographically random secret.
 fn generateSecret(allocator: Allocator, username: []const u8, config: MfaConfig) ![]u8 {
     const secret = try allocator.alloc(u8, TOTP_SECRET_RAW_LEN);
-    errdefer allocator.free(secret);
+    errdefer {
+        crypto.secureZero(u8, secret);
+        allocator.free(secret);
+    }
     if (config.deterministic) {
         // Deterministic secrets are derivable by anyone who knows the
         // username + salt. Physically unreachable outside `zig test`
@@ -350,7 +357,10 @@ pub fn enroll(allocator: Allocator, username: []const u8, config: MfaConfig) Enr
     }
 
     const secret_base32 = try base32Encode(allocator, raw_secret);
-    errdefer allocator.free(secret_base32);
+    errdefer {
+        crypto.secureZero(u8, secret_base32);
+        allocator.free(secret_base32);
+    }
 
     const scodes = try allocator.alloc([]u8, config.scratch_code_count);
     var allocated: usize = 0;
@@ -873,4 +883,24 @@ test "extreme steps and timestamps do not overflow" {
         const code = try generateCode(allocator, secret, now, cfg);
         try std.testing.expect(try verifyCode(allocator, secret, now, code, cfg));
     };
+}
+
+test "enroll wipes the secret when an allocation fails" {
+    const cfg = deterministicConfig();
+    const expected = try enroll(std.testing.allocator, "alice", cfg);
+    defer expected.deinit(std.testing.allocator);
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var check: @import("wipe_check.zig").WipeCheckAllocator = .{
+            .child = std.testing.allocator,
+            .secret = expected.secret_base32,
+        };
+        var failing = std.testing.FailingAllocator.init(check.allocator(), .{ .fail_index = fail_index });
+        const result = enroll(failing.allocator(), "alice", cfg);
+        if (result) |enrollment| enrollment.deinit(failing.allocator()) else |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+        }
+        try std.testing.expect(!check.found);
+        if (!failing.has_induced_failure) break;
+    }
 }
