@@ -37,7 +37,12 @@ pub const EnrollError = Allocator.Error || ConfigError || error{
 };
 
 /// Errors from `generateCode`, `verifyCode`, `verifyCodeStep`, and `verifyCodeOnce`.
+/// `InvalidBase32` also covers secrets with fewer than `min_secret_len` bytes and
+/// secrets that consist of zero bytes.
 pub const VerifyError = Allocator.Error || ConfigError || error{InvalidBase32};
+
+/// Largest accepted `MfaConfig.step_seconds` (one day).
+pub const max_step_seconds: u64 = 24 * 60 * 60;
 
 /// MFA configuration.
 pub const MfaConfig = struct {
@@ -62,12 +67,13 @@ pub const MfaConfig = struct {
     /// - `digits` must be 6..9: below 6 violates RFC 4226 minimum
     ///   strength; 0 would make every code `0` (modulus 1 — total MFA
     ///   bypass); above 9 overflows the u32 code space.
-    /// - `step_seconds` must be nonzero (timestep division).
+    /// - `step_seconds` must be nonzero (timestep division) and at most
+    ///   `max_step_seconds`.
     /// - `window` must be 0..64: negative silently rejects every code;
     ///   larger windows defeat the purpose of TOTP and risk overflow.
     pub fn validate(self: MfaConfig) error{InvalidMfaConfig}!void {
         if (self.digits < 6 or self.digits > 9) return error.InvalidMfaConfig;
-        if (self.step_seconds == 0) return error.InvalidMfaConfig;
+        if (self.step_seconds == 0 or self.step_seconds > max_step_seconds) return error.InvalidMfaConfig;
         if (self.window < 0 or self.window > 64) return error.InvalidMfaConfig;
     }
 };
@@ -91,6 +97,10 @@ pub const Enrollment = struct {
 
 /// Raw byte length of a standard TOTP secret (RFC 4226/6238: 160-bit).
 pub const TOTP_SECRET_RAW_LEN: usize = 20;
+
+/// Shortest accepted secret in decoded bytes. RFC 4226 requires 128 bits, but
+/// many existing secrets of other issuers have 80 bits.
+pub const min_secret_len: usize = 10;
 
 /// Raw entropy per scratch code: 20 bytes = 160 bits.
 pub const SCRATCH_CODE_RAW_LEN: usize = 20;
@@ -276,8 +286,7 @@ fn decodeSecret(allocator: Allocator, secret_base32: []const u8) (Allocator.Erro
     var data_len = secret_base32.len;
     while (data_len > 0 and secret_base32[data_len - 1] == '=') data_len -= 1;
     const decoded_len = try base32DecodedLen(data_len);
-    // Everybody can compute the codes of an empty secret.
-    if (decoded_len == 0) return error.InvalidBase32;
+    if (decoded_len < min_secret_len) return error.InvalidBase32;
     var out: DecodedSecret = .{ .len = decoded_len };
     if (decoded_len <= DecodedSecret.max_stack) {
         try base32DecodeInto(out.stack[0..decoded_len], secret_base32[0..data_len]);
@@ -289,6 +298,12 @@ fn decodeSecret(allocator: Allocator, secret_base32: []const u8) (Allocator.Erro
         }
         try base32DecodeInto(b, secret_base32[0..data_len]);
         out.heap = b;
+    }
+    // HMAC pads keys with zeros, so an all-zero secret equals an empty one:
+    // everybody can compute its codes.
+    if (std.mem.allEqual(u8, out.slice(), 0)) {
+        out.deinit(allocator);
+        return error.InvalidBase32;
     }
     return out;
 }
@@ -432,7 +447,7 @@ pub fn verifyCodeStep(allocator: Allocator, secret_base32: []const u8, timestamp
             if (delta_ms > timestamp_ms) continue;
             break :blk timestamp_ms - delta_ms;
         } else blk: {
-            break :blk timestamp_ms + @as(u64, @intCast(idx)) * config.step_seconds * 1000;
+            break :blk timestamp_ms +| @as(u64, @intCast(idx)) * config.step_seconds * 1000;
         };
 
         const candidate = generateCodeFromRaw(secret_raw, t, config);
@@ -457,6 +472,10 @@ pub fn verifyCode(allocator: Allocator, secret_base32: []const u8, timestamp_ms:
 /// code is accepted only if its matched step is strictly greater, and
 /// the mark is advanced on acceptance. Callers must persist the
 /// updated value atomically with the login.
+///
+/// RATE LIMITING: none of the verify functions limits the number of attempts.
+/// A code has only `digits` digits, so callers MUST limit failed attempts per
+/// user (e.g. lock the second factor after a few failures).
 pub fn verifyCodeOnce(allocator: Allocator, secret_base32: []const u8, timestamp_ms: u64, code: u32, last_used_step: *u64, config: MfaConfig) VerifyError!bool {
     const step = (try verifyCodeStep(allocator, secret_base32, timestamp_ms, code, config)) orelse return false;
     if (step <= last_used_step.*) return false;
@@ -814,4 +833,44 @@ test "an empty secret is refused" {
         try std.testing.expectError(error.InvalidBase32, verifyCode(allocator, secret, now, guess, .{}));
         try std.testing.expectError(error.InvalidBase32, generateCode(allocator, secret, now, .{}));
     }
+}
+
+test "short and all-zero secrets are refused" {
+    const allocator = std.testing.allocator;
+    const now: u64 = 1_700_000_000_000;
+    const guess = generateCodeFromRaw("", now, .{});
+    for ([_][]const u8{
+        "AA", // one zero byte
+        "AAAAAAAAAAAAAAAA", // 10 zero bytes
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", // 20 zero bytes
+        "A" ** 160, // 100 zero bytes
+        "MY======",
+        "JBSWY3DPEHPK3PI", // 9 bytes
+    }) |secret| {
+        errdefer std.debug.print("accepted: {s}\n", .{secret});
+        try std.testing.expectError(error.InvalidBase32, verifyCode(allocator, secret, now, guess, .{}));
+        try std.testing.expectError(error.InvalidBase32, generateCode(allocator, secret, now, .{}));
+    }
+}
+
+test "secrets of 80 bits are accepted" {
+    const allocator = std.testing.allocator;
+    const now: u64 = 1_700_000_000_000;
+    const code = try generateCode(allocator, "JBSWY3DPEHPK3PXP", now, .{});
+    try std.testing.expect(try verifyCode(allocator, "JBSWY3DPEHPK3PXP", now, code, .{}));
+}
+
+test "extreme steps and timestamps do not overflow" {
+    const allocator = std.testing.allocator;
+    const secret = "JBSWY3DPEHPK3PXP";
+    const max = std.math.maxInt(u64);
+    for ([_]u64{ max, max / 1000 + 1, max_step_seconds + 1 }) |step| {
+        try std.testing.expectError(error.InvalidMfaConfig, verifyCode(allocator, secret, 0, 0, .{ .step_seconds = step }));
+        try std.testing.expectError(error.InvalidMfaConfig, generateCode(allocator, secret, 0, .{ .step_seconds = step }));
+    }
+    for ([_]u64{ 1, 30, max_step_seconds }) |step| for ([_]u64{ 0, max }) |now| {
+        const cfg: MfaConfig = .{ .step_seconds = step, .window = 64 };
+        const code = try generateCode(allocator, secret, now, cfg);
+        try std.testing.expect(try verifyCode(allocator, secret, now, code, cfg));
+    };
 }

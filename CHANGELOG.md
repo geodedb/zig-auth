@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `mfa.generateCode` and the `mfa.verifyCode*` functions refuse an empty secret with
-  `error.InvalidBase32` (SONNY-8472).
+- `mfa.generateCode` and the `mfa.verifyCode*` functions refuse secrets with fewer than 10 bytes
+  and secrets of zero bytes with `error.InvalidBase32` (SONNY-8472).
+- `MfaConfig.step_seconds` is limited to one day, and time steps no longer overflow (SONNY-8472).
 - `ApiKeyManager.createKey` accepts every `expires_in_seconds`; a sum outside the 64-bit range is
   set to its limit (SONNY-8472).
 
